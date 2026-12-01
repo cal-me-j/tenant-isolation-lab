@@ -1,0 +1,46 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  fixed-passes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4          # reads "packageManager" from package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm supabase --version
+      - run: pnpm supabase start
+      - run: pnpm supabase db reset
+      - run: pnpm supabase test db
+
+  vulnerable-fails-by-design:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0                    # tags needed
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Swap supabase/ to the vulnerable tag
+        run: |
+          git restore --source=vulnerable --worktree -- supabase
+          ls supabase/migrations
+      - run: pnpm supabase start
+      - run: pnpm supabase db reset
+      - name: Tests must FAIL exactly as recorded in steps 02-03
+        run: |
+          pnpm supabase test db 2>&1 | tee out.txt || true
+          grep -q "Failed 4/7 subtests" out.txt
+          grep -q "Failed 1/4 subtests" out.txt
